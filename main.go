@@ -61,6 +61,7 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("POST /books/{id}/sessions", a.handleCreateSession)
 	mux.HandleFunc("GET /books/{id}/sessions", a.handleListSessions)
 	mux.HandleFunc("GET /books/{id}/progress", a.handleGetBookProgress)
+	mux.HandleFunc("PATCH /books/{id}", a.handlePatchBookProgress)
 	return mux
 }
 

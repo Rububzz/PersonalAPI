@@ -41,6 +41,9 @@ type bookProgress struct {
 	TotalPages      int     `json:"total_pages"`
 	PercentComplete float64 `json:"percent_complete"`
 }
+type patchBookProgressRequest struct {
+	Status *string `json:"status"`
+}
 
 var errBookExists = errors.New("book already exists")
 var errBookNotFound = errors.New("book not found")
@@ -210,4 +213,62 @@ func getBookProgress(ctx context.Context, db *sql.DB, id int64) (bookProgress, e
 	bp.Status = b.Status
 	bp.TotalPages = b.TotalPages
 	return bp, nil
+}
+
+func (a *app) handlePatchBookProgress(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id < 1 {
+		writeError(w, http.StatusBadRequest, "invalid book id")
+		return
+	}
+
+	validStatus := map[string]bool{"reading": true, "completed": true, "abandoned": true}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	var req patchBookProgressRequest
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+	if req.Status == nil {
+		writeValidationError(w, map[string]string{"status": "must be provided"})
+		return
+	}
+	if !validStatus[*req.Status] {
+		writeValidationError(w, map[string]string{"status": "must be one of reading, completed, abandoned"})
+		return
+	}
+	err = patchBookProgress(r.Context(), a.db, id, *req.Status)
+	if err != nil {
+		if errors.Is(err, errBookNotFound) {
+			writeError(w, http.StatusNotFound, "book not found")
+			return
+		}
+		a.logger.Error("failed to patch book progress", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	book, err := getBook(r.Context(), a.db, id)
+	if err != nil {
+		a.logger.Error("failed to get book after patch", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	writeJSON(w, http.StatusOK, book)
+}
+
+func patchBookProgress(ctx context.Context, db *sql.DB, id int64, status string) error {
+	res, err := db.ExecContext(ctx, `UPDATE books SET status = ? WHERE book_id = ?`, status, id)
+	if err != nil {
+		return fmt.Errorf("update book status: %w", err)
+	}
+	rowsAffected, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("rows affected: %w", err)
+	}
+	if rowsAffected == 0 {
+		return errBookNotFound
+	}
+	return nil
 }
