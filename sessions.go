@@ -12,7 +12,7 @@ import (
 )
 
 type createSessionRequest struct {
-	StartPage int    `json:"start_page"`
+	StartPage *int   `json:"start_page"`
 	EndPage   int    `json:"end_page"`
 	ReadAt    string `json:"read_at"`
 }
@@ -28,6 +28,7 @@ type session struct {
 
 var errBookNotReading = errors.New("book is not in reading status")
 var errPastLastPage = errors.New("end page is past the last page")
+var errStartAfterEnd = errors.New("start page is after end page")
 
 func normalizeReadAt(raw string) (string, error) {
 	if raw == "" {
@@ -56,14 +57,11 @@ func (a *app) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 	}
 
 	problems := map[string]string{}
-	if req.StartPage < 0 {
+	if req.StartPage != nil && *req.StartPage < 0 {
 		problems["start_page"] = "must be at least 0"
 	}
 	if req.EndPage < 1 {
 		problems["end_page"] = "must be at least 1"
-	}
-	if req.StartPage >= req.EndPage {
-		problems["start_page"] = "start must be less than end"
 	}
 	readAt, err := normalizeReadAt(req.ReadAt)
 	if err != nil {
@@ -86,6 +84,10 @@ func (a *app) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 		}
 		if errors.Is(err, errBookNotReading) {
 			writeError(w, http.StatusConflict, "book is not in reading status")
+			return
+		}
+		if errors.Is(err, errStartAfterEnd) {
+			writeValidationError(w, map[string]string{"end_page": "must be greater than or equal to start page"})
 			return
 		}
 		a.logger.Error("failed to create session", "error", err)
@@ -111,6 +113,17 @@ func insertSession(ctx context.Context, db *sql.DB, id int64, req createSessionR
 		}
 		return session{}, fmt.Errorf("load book: %w", err)
 	}
+	var startPage int
+	if req.StartPage != nil {
+		startPage = *req.StartPage
+	} else {
+		if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(end_page), 0) FROM reading_sessions WHERE book_id = ?`, id).Scan(&startPage); err != nil {
+			return session{}, fmt.Errorf("load start page: %w", err)
+		}
+	}
+	if startPage >= req.EndPage {
+		return session{}, errStartAfterEnd
+	}
 	if req.EndPage > totalPages {
 		return session{}, errPastLastPage
 	}
@@ -120,7 +133,7 @@ func insertSession(ctx context.Context, db *sql.DB, id int64, req createSessionR
 
 	var sess session
 	err = tx.QueryRowContext(ctx, `INSERT INTO reading_sessions (book_id, start_page, end_page, read_at) VALUES (?, ?, ?, ?)
-		RETURNING session_id, book_id, start_page, end_page, read_at`, id, req.StartPage, req.EndPage, req.ReadAt).
+		RETURNING session_id, book_id, start_page, end_page, read_at`, id, startPage, req.EndPage, req.ReadAt).
 		Scan(&sess.SessionID, &sess.BookID, &sess.StartPage, &sess.EndPage, &sess.ReadAt)
 
 	if err != nil {
