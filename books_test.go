@@ -204,7 +204,7 @@ func TestListSessions(t *testing.T) {
 	doRequest(t, a, http.MethodPost, "/books", `{"title":"The Great Gatsby","author":"F. Scott Fitzgerald","total_pages":180}`)
 	for _, body := range tests {
 		if w := doRequest(t, a, http.MethodPost, "/books/1/sessions", body); w.Code != http.StatusCreated {
-			t.Fatalf("arrange: want 201, got %d, body: %s", w.Code, w.Body.String())
+			t.Fatalf("arrange: want 200, got %d, body: %s", w.Code, w.Body.String())
 		}
 	}
 
