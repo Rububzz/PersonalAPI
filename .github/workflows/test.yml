@@ -1,0 +1,21 @@
+name: test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: run vet
+        run: go vet ./...
+      - name: gofmt
+        run: |
+          test -z "$(gofmt -l .)"
+      - run: go test -race ./...
