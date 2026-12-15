@@ -1,0 +1,107 @@
+package apiclient
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"time"
+)
+
+type Client struct {
+	baseURL string
+	client  *http.Client
+}
+
+type BkProgress struct {
+	BookID          int     `json:"book_id"`
+	Sessions        int     `json:"sessions"`
+	PagesRead       int     `json:"pages_read"`
+	CurrentPage     int     `json:"current_page"`
+	LastReadAt      *string `json:"last_read_at"`
+	Status          string  `json:"status"`
+	TotalPages      int     `json:"total_pages"`
+	PercentComplete float64 `json:"percent_complete"`
+}
+
+type Session struct {
+	SessionID int    `json:"session_id"`
+	BookID    int    `json:"book_id"`
+	StartPage int    `json:"start_page"`
+	EndPage   int    `json:"end_page"`
+	ReadAt    string `json:"read_at"`
+	PagesRead int    `json:"pages_read"`
+}
+
+type APIError struct {
+	StatusCode int
+	Message    string            `json:"error"`
+	Fields     map[string]string `json:"fields"`
+}
+
+func (e *APIError) Error() string {
+	return fmt.Sprintf("api: %d %s", e.StatusCode, e.Message)
+}
+
+func New(baseURL string) *Client {
+	return &Client{
+		baseURL: baseURL,
+		client:  &http.Client{Timeout: 10 * time.Second},
+	}
+}
+
+func (c *Client) do(ctx context.Context, method, path string, in, out any) error {
+	var body io.Reader
+	if in != nil {
+		b, err := json.Marshal(in)
+		if err != nil {
+			return fmt.Errorf("marshal request body failed: %w", err)
+		}
+		body = bytes.NewReader(b)
+	}
+	request, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, body)
+	request.Header.Set("Content-Type", "application/json")
+	if err != nil {
+		return fmt.Errorf("build request failed: %w", err)
+	}
+
+	resp, err := c.client.Do(request)
+	if err != nil {
+		return fmt.Errorf("do request: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		var apiErr APIError
+		apiErr.StatusCode = resp.StatusCode
+		err = json.NewDecoder(resp.Body).Decode(&apiErr)
+		if err != nil {
+			apiErr.Message = http.StatusText(resp.StatusCode)
+		}
+		return &apiErr
+	}
+	err = json.NewDecoder(resp.Body).Decode(out)
+	if err != nil {
+		return fmt.Errorf("decode response body failed: %w", err)
+	}
+	return nil
+}
+
+func (c *Client) Progress(ctx context.Context, bookID int) (BkProgress, error) {
+	var progress BkProgress
+	err := c.do(ctx, http.MethodGet, fmt.Sprintf("/books/%d/progress", bookID), nil, &progress)
+	if err != nil {
+		return BkProgress{}, err
+	}
+	return progress, nil
+}
+
+func (c *Client) LogSession(ctx context.Context, bookID, endPage int) (Session, error) {
+	var sess Session
+	err := c.do(ctx, http.MethodPost, fmt.Sprintf("/books/%d/sessions", bookID), map[string]int{"end_page": endPage}, &sess)
+	if err != nil {
+		return Session{}, err
+	}
+	return sess, nil
+}
