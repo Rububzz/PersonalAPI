@@ -62,10 +62,10 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 		body = bytes.NewReader(b)
 	}
 	request, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, body)
-	request.Header.Set("Content-Type", "application/json")
 	if err != nil {
 		return fmt.Errorf("build request failed: %w", err)
 	}
+	request.Header.Set("Content-Type", "application/json")
 
 	resp, err := c.client.Do(request)
 	if err != nil {

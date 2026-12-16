@@ -15,6 +15,7 @@ type config struct {
 	TelegramToken  string
 	AllowedUserID  string
 	TelegramAPIURL string
+	APIURL         string
 }
 
 type update struct {

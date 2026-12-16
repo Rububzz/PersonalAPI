@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"syscall"
 	"time"
+
+	"github.com/Rububzz/Personal-API/internal/apiclient"
 )
 
 func loadConfig() (config, error) {
@@ -19,7 +21,10 @@ func loadConfig() (config, error) {
 	if TelegramAPIURL == "" {
 		TelegramAPIURL = "https://api.telegram.org"
 	}
-
+	APIURL := os.Getenv("API_URL")
+	if APIURL == "" {
+		APIURL = "http://127.0.0.1:8080"
+	}
 	if os.Getenv("TELEGRAM_TOKEN") == "" {
 		return config{}, fmt.Errorf("TELEGRAM_TOKEN environment variable is required")
 	}
@@ -31,6 +36,7 @@ func loadConfig() (config, error) {
 		TelegramToken:  os.Getenv("TELEGRAM_TOKEN"),
 		AllowedUserID:  os.Getenv("ALLOWED_USER_ID"),
 		TelegramAPIURL: TelegramAPIURL,
+		APIURL:         APIURL,
 	}, nil
 
 }
@@ -55,6 +61,7 @@ func run(logger *slog.Logger) error {
 		},
 	}
 	offset := 0
+	apiClient := apiclient.New(c.APIURL)
 	for ctx.Err() == nil {
 		updates, err := telegramClient.getUpdates(ctx, offset)
 		if err != nil {
@@ -73,7 +80,8 @@ func run(logger *slog.Logger) error {
 					logger.Info("ignoring message from unauthorized user", "user_id", update.Message.From.ID)
 					continue
 				}
-				sendErr := telegramClient.sendMessage(ctx, update.Message.Chat.ID, fmt.Sprintf("you said: %s", update.Message.Text))
+				reply := handleCommand(ctx, apiClient, logger, update.Message.Text)
+				sendErr := telegramClient.sendMessage(ctx, update.Message.Chat.ID, reply)
 				if sendErr != nil {
 					logger.Error("send message: error", "error", sendErr)
 				}

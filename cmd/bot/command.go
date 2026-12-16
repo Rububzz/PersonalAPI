@@ -1,0 +1,99 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/Rububzz/Personal-API/internal/apiclient"
+)
+
+const helpText = "commands: /log <book_id> <end_page>, /progress <book_id>"
+
+func handleCommand(ctx context.Context, api *apiclient.Client, logger *slog.Logger, command string) string {
+	parts := strings.Fields(strings.TrimSpace(command))
+	if len(parts) == 0 {
+		return helpText
+	}
+
+	switch parts[0] {
+	case "/progress":
+		if len(parts) != 2 {
+			return "usage: /progress <book_id>"
+		}
+		bookID := parts[1]
+		id, err := strconv.Atoi(bookID)
+		if err != nil {
+			return "book_id must be a positive whole number"
+		}
+		if id <= 0 {
+			return "book_id must be a positive whole number"
+		}
+		progress, err := api.Progress(ctx, id)
+		if err != nil {
+			logger.Error("get book progress: error", "error", err)
+			return errorReply(err, id)
+		}
+		return fmt.Sprintf("book %d: page %d of %d (%.1f%%), %s",
+			id, progress.CurrentPage, progress.TotalPages, progress.PercentComplete, progress.Status)
+	case "/log":
+		if len(parts) != 3 {
+			return "usage: /log <book_id> <end_page>"
+		}
+		bookID := parts[1]
+		id, err := strconv.Atoi(bookID)
+		if err != nil {
+			return "book_id must be a positive whole number"
+		}
+		if id <= 0 {
+			return "book_id must be a positive whole number"
+		}
+		endpage, err := strconv.Atoi(parts[2])
+		if err != nil {
+			return "end_page must be a positive whole number"
+		}
+		if endpage <= 0 {
+			return "end_page must be a positive whole number"
+		}
+		session, err := api.LogSession(ctx, id, endpage)
+		if err != nil {
+			logger.Error("log reading session: error", "error", err)
+			return errorReply(err, id)
+		}
+		return fmt.Sprintf("logged book %d: pages %d to %d (%d pages)",
+			id, session.StartPage, session.EndPage, session.PagesRead)
+	default:
+		return helpText
+
+	}
+}
+
+func errorReply(err error, id int) string {
+	var apiErr *apiclient.APIError
+	if !errors.As(err, &apiErr) {
+		// not an API answer at all → server down / timeout
+		return "the API is not answering, try again later"
+	}
+	if apiErr.StatusCode == 404 {
+		return fmt.Sprintf("book %d not found", id)
+	}
+	if len(apiErr.Fields) > 0 {
+		// keys := the field names, sorted
+		keys := make([]string, 0, len(apiErr.Fields))
+		for key := range apiErr.Fields {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+
+		parts := make([]string, 0, len(keys))
+		for _, key := range keys {
+			parts = append(parts, key+" "+apiErr.Fields[key])
+		}
+		return strings.Join(parts, "; ")
+	}
+	return apiErr.Message
+}
