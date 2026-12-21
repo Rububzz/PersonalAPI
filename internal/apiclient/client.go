@@ -35,6 +35,16 @@ type Session struct {
 	PagesRead int    `json:"pages_read"`
 }
 
+type Book struct {
+	BookID     int    `json:"book_id"`
+	Title      string `json:"title"`
+	Author     string `json:"author"`
+	Edition    int    `json:"edition"`
+	TotalPages int    `json:"total_pages"`
+	Status     string `json:"status"`
+	CreatedAt  string `json:"created_at"`
+}
+
 type APIError struct {
 	StatusCode int
 	Message    string            `json:"error"`
@@ -104,4 +114,13 @@ func (c *Client) LogSession(ctx context.Context, bookID, endPage int) (Session, 
 		return Session{}, err
 	}
 	return sess, nil
+}
+
+func (c *Client) ListBooks(ctx context.Context) ([]Book, error) {
+	var books []Book
+	err := c.do(ctx, http.MethodGet, "/books", nil, &books)
+	if err != nil {
+		return nil, err
+	}
+	return books, nil
 }
