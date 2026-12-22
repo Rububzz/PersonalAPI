@@ -32,11 +32,24 @@ func loadConfig() (config, error) {
 		return config{}, fmt.Errorf("ALLOWED_USER_ID environment variable is required")
 	}
 
+	LLMBaseURL := os.Getenv("LLM_BASE_URL")
+	if LLMBaseURL == "" {
+		LLMBaseURL = "https://api.groq.com/openai/v1"
+	}
+
+	LLMModel := os.Getenv("LLM_MODEL")
+	if LLMModel == "" {
+		LLMModel = "openai/gpt-oss-120b"
+	}
+
 	return config{
 		TelegramToken:  os.Getenv("TELEGRAM_TOKEN"),
 		AllowedUserID:  os.Getenv("ALLOWED_USER_ID"),
 		TelegramAPIURL: TelegramAPIURL,
 		APIURL:         APIURL,
+		LLMBaseURL:     LLMBaseURL,
+		LLMAPIKey:      os.Getenv("LLM_API_KEY"),
+		LLMModel:       LLMModel,
 	}, nil
 
 }
@@ -62,6 +75,20 @@ func run(logger *slog.Logger) error {
 	}
 	offset := 0
 	apiClient := apiclient.New(c.APIURL)
+	var model *llm
+	if c.LLMAPIKey != "" {
+		model = &llm{
+			baseURL: c.LLMBaseURL,
+			apiKey:  c.LLMAPIKey,
+			model:   c.LLMModel,
+			client: &http.Client{
+				Timeout: 30 * time.Second,
+			},
+		}
+		logger.Info("llm enabled:", "llm model", c.LLMModel)
+	} else {
+		logger.Info("llm disabled")
+	}
 	for ctx.Err() == nil {
 		updates, err := telegramClient.getUpdates(ctx, offset)
 		if err != nil {
@@ -80,7 +107,7 @@ func run(logger *slog.Logger) error {
 					logger.Info("ignoring message from unauthorized user", "user_id", update.Message.From.ID)
 					continue
 				}
-				reply := handleCommand(ctx, apiClient, logger, update.Message.Text)
+				reply := handleMessage(ctx, apiClient, model, logger, update.Message.Text)
 				sendErr := telegramClient.sendMessage(ctx, update.Message.Chat.ID, reply)
 				if sendErr != nil {
 					logger.Error("send message: error", "error", sendErr)

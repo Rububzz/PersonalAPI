@@ -16,6 +16,9 @@ type config struct {
 	AllowedUserID  string
 	TelegramAPIURL string
 	APIURL         string
+	LLMBaseURL     string
+	LLMAPIKey      string
+	LLMModel       string
 }
 
 type update struct {
