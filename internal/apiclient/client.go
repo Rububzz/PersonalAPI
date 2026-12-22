@@ -124,3 +124,17 @@ func (c *Client) ListBooks(ctx context.Context) ([]Book, error) {
 	}
 	return books, nil
 }
+
+func (c *Client) CreateBook(ctx context.Context, title, author string, edition, totalPages int) (Book, error) {
+	var book Book
+	err := c.do(ctx, http.MethodPost, "/books", map[string]any{
+		"title":       title,
+		"author":      author,
+		"edition":     edition,
+		"total_pages": totalPages,
+	}, &book)
+	if err != nil {
+		return Book{}, err
+	}
+	return book, nil
+}

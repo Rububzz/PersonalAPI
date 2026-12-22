@@ -12,7 +12,7 @@ import (
 	"github.com/Rububzz/Personal-API/internal/apiclient"
 )
 
-const helpText = "commands: /log <book_id> <end_page>, /progress <book_id>"
+const helpText = "commands: /log <book_id> <end_page>, /progress <book_id>, /addbook <title> | <author> | <pages> [| <edition>]"
 
 func handleCommand(ctx context.Context, api *apiclient.Client, logger *slog.Logger, command string) string {
 	parts := strings.Fields(strings.TrimSpace(command))
@@ -66,6 +66,33 @@ func handleCommand(ctx context.Context, api *apiclient.Client, logger *slog.Logg
 		}
 		return fmt.Sprintf("logged book %d: pages %d to %d (%d pages)",
 			id, session.StartPage, session.EndPage, session.PagesRead)
+	case "/addbook":
+		rest := strings.TrimPrefix(strings.TrimSpace(command), "/addbook")
+		parts = strings.Split(rest, "|")
+		if len(parts) != 3 && len(parts) != 4 {
+			return "usage: /addbook <title> | <author> | <pages> [| <edition>]"
+		}
+		title := strings.TrimSpace(parts[0])
+		author := strings.TrimSpace(parts[1])
+		totalPages, err := strconv.Atoi(strings.TrimSpace(parts[2]))
+		if err != nil || totalPages < 1 {
+			return "total_pages must be a positive whole number"
+		}
+		edition := 1
+		if len(parts) == 4 {
+			n, err := strconv.Atoi(strings.TrimSpace(parts[3]))
+			if err != nil || n < 1 {
+				return "edition must be a positive whole number"
+			}
+			edition = n
+		}
+		book, err := api.CreateBook(ctx, title, author, edition, totalPages)
+		if err != nil {
+			logger.Error("create book: error", "error", err)
+			return errorReply(err, 0)
+		}
+		return fmt.Sprintf("added %q by %s as book %d (%d pages)", book.Title, book.Author, book.BookID, book.TotalPages)
+
 	default:
 		return helpText
 

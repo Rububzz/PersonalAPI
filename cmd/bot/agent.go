@@ -60,6 +60,35 @@ func bookTools() []tool {
 		"required": []string{"book_id", "end_page"},
 	}
 	tools = append(tools, logSessionTool)
+
+	//create_book(title, author, total_pages, edition optional)
+	var createBookTool tool
+	createBookTool.Type = "function"
+	createBookTool.Function.Name = "create_book"
+	createBookTool.Function.Description = "Create a new Book"
+	createBookTool.Function.Parameters = map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"title": map[string]any{
+				"type":        "string",
+				"description": "title of the book",
+			},
+			"author": map[string]any{
+				"type":        "string",
+				"description": "author of the book",
+			},
+			"edition": map[string]any{
+				"type":        "integer",
+				"description": "edition of the book",
+			},
+			"total_pages": map[string]any{
+				"type":        "integer",
+				"description": "total pages of the book",
+			},
+		},
+		"required": []string{"title", "author", "total_pages"},
+	}
+	tools = append(tools, createBookTool)
 	return tools
 }
 
@@ -138,6 +167,33 @@ func runTool(ctx context.Context, api *apiclient.Client, call toolCall) string {
 			return toolError(errorReply(err, args.BookID))
 		}
 		b, _ := json.Marshal(sess)
+		return string(b)
+	case "create_book":
+		var args struct {
+			Title      string `json:"title"`
+			Author     string `json:"author"`
+			Edition    int    `json:"edition"`
+			TotalPages int    `json:"total_pages"`
+		}
+		err := json.Unmarshal([]byte(call.Function.Arguments), &args)
+		if err != nil {
+			return toolError("invalid arguments")
+		}
+		if args.Edition == 0 {
+			args.Edition = 1
+		}
+
+		if args.Edition < 0 {
+			return toolError("invalid arguments")
+		}
+		if args.TotalPages < 1 {
+			return toolError("invalid arguments")
+		}
+		book, err := api.CreateBook(ctx, args.Title, args.Author, args.Edition, args.TotalPages)
+		if err != nil {
+			return toolError(errorReply(err, 0))
+		}
+		b, _ := json.Marshal(book)
 		return string(b)
 	default:
 		return toolError("unknown tool")

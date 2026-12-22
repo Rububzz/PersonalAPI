@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -77,13 +78,14 @@ func textReply2(text string) string {
 }
 
 // booksAPI is a fake reading API: book 1 is Dune (40 of 412 pages read),
-// everything else is a 404. It counts session POSTs so tests can check
+// everything else is a 404. POST /books works like the real one (see fakeCreateBook). It counts session POSTs so tests can check
 // that invalid arguments never reach the API.
 type booksAPI struct {
-	mu        sync.Mutex
-	posts     int
-	lastBody  map[string]any
-	callCount int
+	mu         sync.Mutex
+	posts      int
+	lastBody   map[string]any
+	lastCreate map[string]any // body of the last POST /books
+	callCount  int
 }
 
 func newBooksAPI(t *testing.T) (*apiclient.Client, *booksAPI) {
@@ -135,6 +137,11 @@ func newBooksAPI(t *testing.T) (*apiclient.Client, *booksAPI) {
 		write(w, http.StatusCreated, map[string]any{"session_id": 7, "book_id": 1, "start_page": 40,
 			"end_page": int(end), "read_at": "2026-12-22T10:00:00Z", "pages_read": int(end) - 40})
 	})
+	create := fakeCreateBook(&b.mu, &b.lastCreate)
+	mux.HandleFunc("POST /books", func(w http.ResponseWriter, r *http.Request) {
+		count()
+		create(w, r)
+	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return apiclient.New(srv.URL), b
@@ -157,21 +164,28 @@ func toolMessages(req chatRequest) []chatMessage {
 
 func TestBookTools(t *testing.T) {
 	tools := bookTools()
-	if len(tools) != 3 {
-		t.Fatalf("got %d tools, want 3", len(tools))
+	if len(tools) != 4 {
+		t.Fatalf("got %d tools, want 4", len(tools))
 	}
-	wantRequired := map[string][]string{
-		"list_books":   nil,
-		"get_progress": {"book_id"},
-		"log_session":  {"book_id", "end_page"},
+	// For each tool: every property with its JSON Schema type, and which are required.
+	type spec struct {
+		props    map[string]string
+		required []string
+	}
+	want := map[string]spec{
+		"list_books":   {map[string]string{}, nil},
+		"get_progress": {map[string]string{"book_id": "integer"}, []string{"book_id"}},
+		"log_session":  {map[string]string{"book_id": "integer", "end_page": "integer"}, []string{"book_id", "end_page"}},
+		"create_book": {map[string]string{"title": "string", "author": "string", "total_pages": "integer", "edition": "integer"},
+			[]string{"author", "title", "total_pages"}},
 	}
 	for _, tl := range tools {
-		want, known := wantRequired[tl.Function.Name]
+		w, known := want[tl.Function.Name]
 		if !known {
 			t.Errorf("unexpected tool %q", tl.Function.Name)
 			continue
 		}
-		delete(wantRequired, tl.Function.Name)
+		delete(want, tl.Function.Name)
 		if tl.Type != "function" {
 			t.Errorf("%s: Type = %q, want function", tl.Function.Name, tl.Type)
 		}
@@ -191,21 +205,22 @@ func TestBookTools(t *testing.T) {
 		if p.Type != "object" {
 			t.Errorf("%s: parameters.type = %q, want object", tl.Function.Name, p.Type)
 		}
-		if len(p.Properties) != len(want) {
-			t.Errorf("%s: %d properties %v, want exactly %v (parameters are the model's INPUTS)",
-				tl.Function.Name, len(p.Properties), keys(p.Properties), want)
+		if len(p.Properties) != len(w.props) {
+			t.Errorf("%s: properties %v, want exactly %v (parameters are the model's INPUTS; names must match the json tags runTool decodes into)",
+				tl.Function.Name, keys(p.Properties), w.props)
 		}
-		for _, name := range want {
+		for name, typ := range w.props {
 			prop, ok := p.Properties[name]
-			if !ok || prop["type"] != "integer" {
-				t.Errorf("%s: property %q missing or not an integer: %v", tl.Function.Name, name, prop)
+			if !ok || prop["type"] != typ {
+				t.Errorf("%s: property %q missing or not a %s: %v", tl.Function.Name, name, typ, prop)
 			}
 		}
-		if strings.Join(p.Required, ",") != strings.Join(want, ",") {
-			t.Errorf("%s: required = %v, want %v", tl.Function.Name, p.Required, want)
+		sort.Strings(p.Required) // order doesn't matter to the model
+		if strings.Join(p.Required, ",") != strings.Join(w.required, ",") {
+			t.Errorf("%s: required = %v, want %v", tl.Function.Name, p.Required, w.required)
 		}
 	}
-	for name := range wantRequired {
+	for name := range want {
 		t.Errorf("missing tool %q", name)
 	}
 }
@@ -237,8 +252,8 @@ func TestAskLLMPlainAnswer(t *testing.T) {
 	if strings.Contains(strings.ToLower(req.Messages[0].Content), "pet") {
 		t.Errorf("system prompt still mentions pets: %q", req.Messages[0].Content)
 	}
-	if len(req.Tools) != 3 {
-		t.Errorf("sent %d tools, want the 3 from bookTools()", len(req.Tools))
+	if len(req.Tools) != len(bookTools()) {
+		t.Errorf("sent %d tools, want the %d from bookTools()", len(req.Tools), len(bookTools()))
 	}
 	if books.calls() != 0 {
 		t.Errorf("API was called %d times for a plain answer, want 0", books.calls())
@@ -334,6 +349,14 @@ func TestAskLLMToolErrors(t *testing.T) {
 		{"book id zero", "get_progress", `{"book_id":0}`, `{"error":"invalid arguments"}`, true},
 		{"book id missing", "log_session", `{"end_page":50}`, `{"error":"invalid arguments"}`, true},
 		{"end page negative", "log_session", `{"book_id":1,"end_page":-5}`, `{"error":"invalid arguments"}`, true},
+		{"create pages zero", "create_book", `{"title":"Dune","author":"Frank Herbert","total_pages":0}`,
+			`{"error":"invalid arguments"}`, true},
+		{"create edition negative", "create_book", `{"title":"Dune","author":"Frank Herbert","total_pages":412,"edition":-1}`,
+			`{"error":"invalid arguments"}`, true},
+		{"create empty title", "create_book", `{"title":"","author":"Frank Herbert","total_pages":412}`,
+			`{"error":"title must not be empty"}`, false},
+		{"create duplicate", "create_book", `{"title":"Dupe","author":"Someone","total_pages":100}`,
+			`{"error":"book already exists"}`, false},
 		{"unknown tool", "delete_everything", `{}`, `{"error":"unknown tool"}`, true},
 	}
 	for _, tt := range tests {
