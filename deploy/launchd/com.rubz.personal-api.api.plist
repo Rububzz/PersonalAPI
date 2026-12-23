@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- The job's unique name; launchctl commands use it. -->
+    <key>Label</key>
+    <string>com.rubz.personal-api.api</string>
+
+    <!-- What to run. One string per word; no shell, so the space in the path needs no quoting. -->
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Volumes/External MACos - Data/Documents/Projects/Personal API/bin/api</string>
+    </array>
+
+    <!-- cd here first, so the API finds reading.db (its default DB_PATH) in the project folder. -->
+    <key>WorkingDirectory</key>
+    <string>/Volumes/External MACos - Data/Documents/Projects/Personal API</string>
+
+    <!-- Start at login / when loaded, and restart whenever it exits. -->
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <!-- At most one restart every 10 seconds, so a crash loop can't spin. -->
+    <key>ThrottleInterval</key>
+    <integer>10</integer>
+
+    <!-- Logs on the internal disk: launchd itself may not create files on the
+         external volume (it failed with exit 78 when logs were in ./logs). -->
+    <key>StandardOutPath</key>
+    <string>/Users/rububzz/Library/Logs/personal-api-api.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/rububzz/Library/Logs/personal-api-api.log</string>
+</dict>
+</plist>

@@ -55,6 +55,9 @@ func loadConfig() (config, error) {
 }
 
 func run(logger *slog.Logger) error {
+	if err := loadDotEnv(".env"); err != nil {
+		return fmt.Errorf("load dotenv: %w", err)
+	}
 	c, err := loadConfig()
 	if err != nil {
 		return fmt.Errorf("load config: %w", err)

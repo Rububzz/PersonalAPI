@@ -26,10 +26,13 @@ The bot talks to the API over HTTP rather than reading the database directly, so
 
 ```
 cmd/
-  api/                 REST API (package main) + its tests + schema.sql (embedded)
-  bot/                 Telegram bot (package main) + its tests
+  api/                 REST API (package main) + its tests
+    migrations/        numbered SQL migrations, embedded, tracked with PRAGMA user_version
+  bot/                 Telegram bot: slash commands + LLM tool calling (Groq)
+  backup/              one-shot backup: VACUUM INTO + integrity check + keep newest N
 internal/
   apiclient/           HTTP client used by the bot
+deploy/launchd/        macOS LaunchAgents for the API, the bot and the nightly backup
 .github/workflows/     CI: vet, gofmt, tests with -race
 ```
 
@@ -41,7 +44,7 @@ Requires Go 1.26+.
 
 ```sh
 go run ./cmd/api
-# listening on :8080, creates reading.db on first start
+# listening on 127.0.0.1:8080; creates reading.db and applies any new migrations on start
 ```
 
 | Variable  | Default      | Meaning              |
@@ -66,7 +69,8 @@ curl localhost:8080/books/1/progress
 ### 2. The Telegram bot
 
 1. Create a bot with [@BotFather](https://t.me/BotFather) and copy its token.
-2. Put the settings in a `.env` file in the project root (it is git-ignored; never commit the token):
+2. Put the settings in a `.env` file in the project root (it is git-ignored; never commit the token).
+   The bot reads this file itself on start; variables already set in the environment win over it:
 
    ```sh
    TELEGRAM_TOKEN=123456:ABC...
@@ -76,7 +80,6 @@ curl localhost:8080/books/1/progress
 3. Start the API (step 1), then in a second terminal:
 
    ```sh
-   set -a; source .env; set +a
    go run ./cmd/bot
    ```
 
@@ -88,6 +91,9 @@ curl localhost:8080/books/1/progress
 | `ALLOWED_USER_ID`  | (required)                 | the only Telegram user the bot answers   |
 | `API_URL`          | `http://127.0.0.1:8080`    | where the reading API runs               |
 | `TELEGRAM_API_URL` | `https://api.telegram.org` | overridden in tests with a fake server   |
+| `LLM_API_KEY`      | (empty = AI off)           | Groq API key for plain-English messages  |
+| `LLM_BASE_URL`     | `https://api.groq.com/openai/v1` | any OpenAI-compatible endpoint     |
+| `LLM_MODEL`        | `openai/gpt-oss-120b`      | model used for tool calling              |
 
 Bot commands:
 
@@ -95,6 +101,56 @@ Bot commands:
 |-----------------------------|---------------|----------------------------------------------|
 | `/progress <book_id>`       | `/progress 1` | `book 1: page 40 of 412 (9.7%), reading`     |
 | `/log <book_id> <end_page>` | `/log 1 120`  | `logged book 1: pages 40 to 120 (80 pages)`  |
+| `/addbook <title> \| <author> \| <pages> [\| <edition>]` | `/addbook Dune \| Frank Herbert \| 412` | `added "Dune" by Frank Herbert as book 3 (412 pages)` |
+
+Anything that isn't a slash command goes to the LLM (when `LLM_API_KEY` is set), which can call
+`list_books`, `get_progress`, `log_session` and `create_book`: "how far am I in Dune?",
+"I read Dune up to page 150". A logged session uses the time the Telegram message was *sent*,
+so messages sent while the Mac was asleep keep their real time.
+
+### 3. Backups
+
+```sh
+go run ./cmd/backup
+# backups/reading-2026-12-23T030000Z.db  (UTC timestamp; keeps the newest 7)
+```
+
+| Variable      | Default      | Meaning                      |
+|---------------|--------------|------------------------------|
+| `DB_PATH`     | `reading.db` | database to back up          |
+| `BACKUP_DIR`  | `backups`    | where copies go              |
+| `BACKUP_KEEP` | `7`          | how many copies to keep      |
+
+`VACUUM INTO` makes a consistent copy while the API keeps running; each copy is checked with
+`PRAGMA integrity_check`. To restore: stop the API, copy a backup over `reading.db`, delete
+`reading.db-wal`/`reading.db-shm` if present, start the API.
+
+## Running as services (macOS)
+
+The API and bot run as LaunchAgents: started at login, restarted within ~10 s if they exit, and stopped
+gracefully with SIGTERM. The backup runs daily at 03:00 (or on wake, if the Mac was asleep).
+
+```sh
+go build -o bin/api ./cmd/api && go build -o bin/bot ./cmd/bot && go build -o bin/backup ./cmd/backup
+cp deploy/launchd/*.plist ~/Library/LaunchAgents/
+for job in api bot backup; do
+  launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.rubz.personal-api.$job.plist
+done
+```
+
+| Task | Command |
+|---|---|
+| Status | `launchctl print gui/$(id -u)/com.rubz.personal-api.bot` |
+| Restart after a rebuild | `launchctl kickstart -k gui/$(id -u)/com.rubz.personal-api.bot` |
+| Run the backup now | `launchctl kickstart gui/$(id -u)/com.rubz.personal-api.backup` |
+| Remove | `launchctl bootout gui/$(id -u)/com.rubz.personal-api.bot` |
+| Logs | `tail -f ~/Library/Logs/personal-api-bot.log` (also `-api`, `-backup`) |
+
+Notes:
+- The plists contain absolute paths to this folder. After editing one: `bootout`, copy, `bootstrap`.
+- Logs live on the internal disk: launchd can't create files on an external volume (exit 78, `EX_CONFIG`).
+- No shell wrappers: macOS blocks `/bin/sh` from the external volume, so the bot loads `.env` itself.
+- Secrets stay in `.env` (`chmod 600`), never in a plist. The API listens on 127.0.0.1 only.
 
 ## API reference
 
@@ -146,6 +202,5 @@ go test -race ./...
 
 ## What's next
 
-- Natural-language commands in the bot using LLM tool calling
-- Docker Compose to run API + bot together
+- Daily schedule and reminders from the bot
 - Syncing GitHub commit activity (goroutines, context, pagination)

@@ -86,7 +86,7 @@ func run(logger *slog.Logger) error {
 
 	mux := a.routes()
 
-	addr := ":" + c.Port
+	addr := "127.0.0.1:" + c.Port
 	logger.Info("listening on", "addr", addr)
 	server := http.Server{
 		Addr:              addr,

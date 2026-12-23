@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.rubz.personal-api.bot</string>
+
+    <!-- Run the binary directly. The bot reads .env itself (loadDotEnv), so no
+         shell is needed: macOS blocks /bin/sh from the external disk, but lets
+         a program started directly by launchd read files there. Secrets stay in
+         .env and never enter this file. -->
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Volumes/External MACos - Data/Documents/Projects/Personal API/bin/bot</string>
+    </array>
+
+    <!-- loadDotEnv(".env") is relative to this folder. -->
+    <key>WorkingDirectory</key>
+    <string>/Volumes/External MACos - Data/Documents/Projects/Personal API</string>
+
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>ThrottleInterval</key>
+    <integer>10</integer>
+
+    <!-- Logs on the internal disk: launchd itself is not allowed to create
+         files on the external volume (that was the exit 78 for the API). -->
+    <key>StandardOutPath</key>
+    <string>/Users/rububzz/Library/Logs/personal-api-bot.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/rububzz/Library/Logs/personal-api-bot.log</string>
+</dict>
+</plist>

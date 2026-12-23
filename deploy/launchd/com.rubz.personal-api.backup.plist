@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.rubz.personal-api.backup</string>
+
+    <!-- A one-shot job: runs, makes one backup, prunes old ones, exits. -->
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Volumes/External MACos - Data/Documents/Projects/Personal API/bin/backup</string>
+    </array>
+
+    <!-- Defaults are relative to this folder: reading.db in, backups/ out, keep 7. -->
+    <key>WorkingDirectory</key>
+    <string>/Volumes/External MACos - Data/Documents/Projects/Personal API</string>
+
+    <!-- Every day at 03:00. If the Mac was asleep then, launchd runs it on wake.
+         No RunAtLoad and no KeepAlive: it must NOT restart after it exits. -->
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Hour</key>
+        <integer>3</integer>
+        <key>Minute</key>
+        <integer>0</integer>
+    </dict>
+
+    <key>StandardOutPath</key>
+    <string>/Users/rububzz/Library/Logs/personal-api-backup.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/rububzz/Library/Logs/personal-api-backup.log</string>
+</dict>
+</plist>
