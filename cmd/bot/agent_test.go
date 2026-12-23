@@ -237,7 +237,7 @@ func TestAskLLMPlainAnswer(t *testing.T) {
 	model, script := newScriptedLLM(t, textReply2("Hi! Ask me about your books."))
 	api, books := newBooksAPI(t)
 
-	got, err := askLLM(context.Background(), model, api, "hello")
+	got, err := askLLM(context.Background(), model, api, "hello", time.Time{})
 	if err != nil {
 		t.Fatalf("askLLM: %v", err)
 	}
@@ -269,7 +269,7 @@ func TestAskLLMTwoToolRounds(t *testing.T) {
 	)
 	api, books := newBooksAPI(t)
 
-	got, err := askLLM(context.Background(), model, api, "I read Dune up to page 150")
+	got, err := askLLM(context.Background(), model, api, "I read Dune up to page 150", time.Time{})
 	if err != nil {
 		t.Fatalf("askLLM: %v", err)
 	}
@@ -322,7 +322,7 @@ func TestAskLLMGetProgress(t *testing.T) {
 		textReply2("You're on page 40 of 412."),
 	)
 	api, _ := newBooksAPI(t)
-	if _, err := askLLM(context.Background(), model, api, "how far am I in Dune?"); err != nil {
+	if _, err := askLLM(context.Background(), model, api, "how far am I in Dune?", time.Time{}); err != nil {
 		t.Fatalf("askLLM: %v", err)
 	}
 	var p apiclient.BkProgress
@@ -367,7 +367,7 @@ func TestAskLLMToolErrors(t *testing.T) {
 			)
 			api, books := newBooksAPI(t)
 
-			got, err := askLLM(context.Background(), model, api, "do something")
+			got, err := askLLM(context.Background(), model, api, "do something", time.Time{})
 			if err != nil {
 				t.Fatalf("askLLM returned %v; a tool failure must go to the model, not end the loop", err)
 			}
@@ -394,7 +394,7 @@ func TestAskLLMAPIDown(t *testing.T) {
 		textReply2("I can't reach your reading API right now."),
 	)
 	api := apiclient.New("http://127.0.0.1:1") // nothing listens on port 1
-	if _, err := askLLM(context.Background(), model, api, "what am I reading?"); err != nil {
+	if _, err := askLLM(context.Background(), model, api, "what am I reading?", time.Time{}); err != nil {
 		t.Fatalf("askLLM: %v", err)
 	}
 	got := toolMessages(script.request(t, 1))[0].Content
@@ -410,7 +410,7 @@ func TestAskLLMSeveralCallsInOneReply(t *testing.T) {
 		{"id":"call_b","type":"function","function":{"name":"get_progress","arguments":"{\"book_id\":2}"}}]}`
 	model, script := newScriptedLLM(t, two, textReply2("Done."))
 	api, _ := newBooksAPI(t)
-	if _, err := askLLM(context.Background(), model, api, "compare book 1 and 2"); err != nil {
+	if _, err := askLLM(context.Background(), model, api, "compare book 1 and 2", time.Time{}); err != nil {
 		t.Fatalf("askLLM: %v", err)
 	}
 	tools := toolMessages(script.request(t, 1))
@@ -427,7 +427,7 @@ func TestAskLLMTooManyRounds(t *testing.T) {
 	model, script := newScriptedLLM(t, loop, loop, loop, loop, loop)
 	api, _ := newBooksAPI(t)
 
-	got, err := askLLM(context.Background(), model, api, "keep going")
+	got, err := askLLM(context.Background(), model, api, "keep going", time.Time{})
 	if !errors.Is(err, errTooManyRounds) {
 		t.Fatalf("err = %v (answer %q), want errTooManyRounds", err, got)
 	}
@@ -444,7 +444,7 @@ func TestAskLLMRateLimited(t *testing.T) {
 	model := &llm{baseURL: srv.URL, apiKey: "test", model: "m", client: &http.Client{Timeout: time.Second}}
 	api, _ := newBooksAPI(t)
 
-	_, err := askLLM(context.Background(), model, api, "hi")
+	_, err := askLLM(context.Background(), model, api, "hi", time.Time{})
 	if !errors.Is(err, errRateLimited) {
 		t.Errorf("err = %v, want errRateLimited (12c turns it into a friendly reply)", err)
 	}

@@ -71,7 +71,7 @@ func TestLogSession(t *testing.T) {
 			"read_at":"2026-12-15T01:00:00Z","pages_read":30}`))
 	})
 
-	got, err := New(srv.URL).LogSession(context.Background(), 1, 150)
+	got, err := New(srv.URL).LogSession(context.Background(), 1, 150, time.Time{})
 	if err != nil {
 		t.Fatalf("LogSession: %v", err)
 	}
@@ -102,7 +102,7 @@ func TestAPIErrors(t *testing.T) {
 			name:        "session past the last page",
 			status:      http.StatusBadRequest,
 			body:        `{"error":"validation failed","fields":{"end_page":"must be after your current page"}}`,
-			call:        func(c *Client) error { _, err := c.LogSession(context.Background(), 1, 10); return err },
+			call:        func(c *Client) error { _, err := c.LogSession(context.Background(), 1, 10, time.Time{}); return err },
 			wantMessage: "validation failed",
 			wantField:   "end_page",
 		},
@@ -110,7 +110,7 @@ func TestAPIErrors(t *testing.T) {
 			name:        "session on a completed book",
 			status:      http.StatusConflict,
 			body:        `{"error":"book is not in reading status"}`,
-			call:        func(c *Client) error { _, err := c.LogSession(context.Background(), 1, 10); return err },
+			call:        func(c *Client) error { _, err := c.LogSession(context.Background(), 1, 10, time.Time{}); return err },
 			wantMessage: "book is not in reading status",
 		},
 		{

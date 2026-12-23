@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 
 	"github.com/Rububzz/Personal-API/internal/apiclient"
 )
@@ -92,7 +93,7 @@ func bookTools() []tool {
 	return tools
 }
 
-func askLLM(ctx context.Context, model *llm, api *apiclient.Client, text string) (string, error) {
+func askLLM(ctx context.Context, model *llm, api *apiclient.Client, text string, sentAt time.Time) (string, error) {
 	messages := []chatMessage{
 		{Role: "system", Content: "You track the user's reading. Use the tools. Reply in one or two short sentences."},
 		{Role: "user", Content: text},
@@ -110,7 +111,7 @@ func askLLM(ctx context.Context, model *llm, api *apiclient.Client, text string)
 
 		messages = append(messages, reply)
 		for _, call := range reply.ToolCalls {
-			result := runTool(ctx, api, call)
+			result := runTool(ctx, api, call, sentAt)
 			messages = append(messages, chatMessage{
 				Role:       "tool",
 				Content:    result,
@@ -121,7 +122,7 @@ func askLLM(ctx context.Context, model *llm, api *apiclient.Client, text string)
 	return "", errTooManyRounds
 }
 
-func runTool(ctx context.Context, api *apiclient.Client, call toolCall) string {
+func runTool(ctx context.Context, api *apiclient.Client, call toolCall, sentAt time.Time) string {
 	switch call.Function.Name {
 	case "list_books":
 		books, err := api.ListBooks(ctx)
@@ -162,7 +163,7 @@ func runTool(ctx context.Context, api *apiclient.Client, call toolCall) string {
 		if args.EndPage <= 0 {
 			return toolError("invalid arguments")
 		}
-		sess, err := api.LogSession(ctx, args.BookID, args.EndPage)
+		sess, err := api.LogSession(ctx, args.BookID, args.EndPage, sentAt)
 		if err != nil {
 			return toolError(errorReply(err, args.BookID))
 		}

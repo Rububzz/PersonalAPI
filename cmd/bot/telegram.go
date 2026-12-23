@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type config struct {
@@ -34,12 +35,24 @@ type message struct {
 	Chat struct {
 		ID int64 `json:"id"`
 	} `json:"chat"`
+	Date int64 `json:"date"`
 }
 
 type telegram struct {
 	baseURL string
 	token   string
 	client  *http.Client
+}
+
+func messageTime(date int64, now time.Time) time.Time {
+	if date == 0 {
+		return now
+	}
+	sent := time.Unix(date, 0)
+	if sent.After(now.Add(1 * time.Minute)) {
+		return now
+	}
+	return sent
 }
 
 func (t *telegram) getUpdates(ctx context.Context, offset int) ([]update, error) {

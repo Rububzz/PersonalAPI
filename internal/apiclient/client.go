@@ -107,9 +107,13 @@ func (c *Client) Progress(ctx context.Context, bookID int) (BkProgress, error) {
 	return progress, nil
 }
 
-func (c *Client) LogSession(ctx context.Context, bookID, endPage int) (Session, error) {
+func (c *Client) LogSession(ctx context.Context, bookID, endPage int, readAt time.Time) (Session, error) {
 	var sess Session
-	err := c.do(ctx, http.MethodPost, fmt.Sprintf("/books/%d/sessions", bookID), map[string]int{"end_page": endPage}, &sess)
+	body := map[string]any{"end_page": endPage}
+	if !readAt.IsZero() {
+		body["read_at"] = readAt.UTC().Format(time.RFC3339)
+	}
+	err := c.do(ctx, http.MethodPost, fmt.Sprintf("/books/%d/sessions", bookID), body, &sess)
 	if err != nil {
 		return Session{}, err
 	}

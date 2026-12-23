@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Rububzz/Personal-API/internal/apiclient"
 )
@@ -97,7 +98,7 @@ func TestAddBookCommand(t *testing.T) {
 			books.lastCreate = nil
 			books.mu.Unlock()
 
-			got := handleCommand(context.Background(), api, quietLogger(), tt.text)
+			got := handleCommand(context.Background(), api, quietLogger(), tt.text, time.Time{})
 			if got != tt.want {
 				t.Errorf("handleCommand(%q)\n got: %q\nwant: %q", tt.text, got, tt.want)
 			}
@@ -123,7 +124,7 @@ func TestAddBookCommand(t *testing.T) {
 
 func TestAddBookCommandAPIDown(t *testing.T) {
 	api := apiclient.New("http://127.0.0.1:1") // nothing listens on port 1
-	got := handleCommand(context.Background(), api, quietLogger(), "/addbook Dune | Frank Herbert | 412")
+	got := handleCommand(context.Background(), api, quietLogger(), "/addbook Dune | Frank Herbert | 412", time.Time{})
 	if want := "the API is not answering, try again later"; got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
@@ -144,7 +145,7 @@ func TestAskLLMCreateBook(t *testing.T) {
 	)
 	api, books := newBooksAPI(t)
 
-	got, err := askLLM(context.Background(), model, api, "add Dune by Frank Herbert, 412 pages")
+	got, err := askLLM(context.Background(), model, api, "add Dune by Frank Herbert, 412 pages", time.Time{})
 	if err != nil {
 		t.Fatalf("askLLM: %v", err)
 	}

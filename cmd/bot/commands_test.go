@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/Rububzz/Personal-API/internal/apiclient"
 )
@@ -120,7 +121,7 @@ func TestHandleCommand(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := handleCommand(context.Background(), api, quietLogger(), tt.text)
+			got := handleCommand(context.Background(), api, quietLogger(), tt.text, time.Time{})
 			if got != tt.want {
 				t.Errorf("handleCommand(%q)\n got: %q\nwant: %q", tt.text, got, tt.want)
 			}
@@ -134,7 +135,7 @@ func TestHandleCommandAPIDown(t *testing.T) {
 	api := apiclient.New("http://127.0.0.1:1") // nothing listens on port 1
 	want := "the API is not answering, try again later"
 	for _, text := range []string{"/progress 1", "/log 1 50"} {
-		got := handleCommand(context.Background(), api, quietLogger(), text)
+		got := handleCommand(context.Background(), api, quietLogger(), text, time.Time{})
 		if got != want {
 			t.Errorf("handleCommand(%q) = %q, want %q", text, got, want)
 		}

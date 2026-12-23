@@ -107,7 +107,8 @@ func run(logger *slog.Logger) error {
 					logger.Info("ignoring message from unauthorized user", "user_id", update.Message.From.ID)
 					continue
 				}
-				reply := handleMessage(ctx, apiClient, model, logger, update.Message.Text)
+				senttime := messageTime(update.Message.Date, time.Now())
+				reply := handleMessage(ctx, apiClient, model, logger, update.Message.Text, senttime)
 				sendErr := telegramClient.sendMessage(ctx, update.Message.Chat.ID, reply)
 				if sendErr != nil {
 					logger.Error("send message: error", "error", sendErr)

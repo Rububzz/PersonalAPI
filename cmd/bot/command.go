@@ -8,13 +8,14 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Rububzz/Personal-API/internal/apiclient"
 )
 
 const helpText = "commands: /log <book_id> <end_page>, /progress <book_id>, /addbook <title> | <author> | <pages> [| <edition>]"
 
-func handleCommand(ctx context.Context, api *apiclient.Client, logger *slog.Logger, command string) string {
+func handleCommand(ctx context.Context, api *apiclient.Client, logger *slog.Logger, command string, sentAt time.Time) string {
 	parts := strings.Fields(strings.TrimSpace(command))
 	if len(parts) == 0 {
 		return helpText
@@ -59,7 +60,7 @@ func handleCommand(ctx context.Context, api *apiclient.Client, logger *slog.Logg
 		if endpage <= 0 {
 			return "end_page must be a positive whole number"
 		}
-		session, err := api.LogSession(ctx, id, endpage)
+		session, err := api.LogSession(ctx, id, endpage, sentAt)
 		if err != nil {
 			logger.Error("log reading session: error", "error", err)
 			return errorReply(err, id)
