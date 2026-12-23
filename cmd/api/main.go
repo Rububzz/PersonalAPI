@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
-	_ "embed"
+	"embed"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -13,8 +13,11 @@ import (
 	"time"
 )
 
-//go:embed schema.sql
-var schema string
+// //go:embed schema.sql
+// var schema string
+
+//go:embed migrations/*.sql
+var migrationFiles embed.FS
 
 type config struct {
 	Port   string
@@ -43,10 +46,10 @@ func openDB(path string) (*sql.DB, error) {
 		return nil, fmt.Errorf("open database: %w", err)
 	}
 
-	_, err = db.Exec(schema)
+	err = migrate(context.Background(), db, migrationFiles)
 	if err != nil {
 		db.Close()
-		return nil, fmt.Errorf("create schema: %w", err)
+		return nil, fmt.Errorf("migrate: %w", err)
 	}
 	return db, nil
 
