@@ -9,3 +9,6 @@ GO_INTERVIEW_NOTES.md
 /backups/
 /bin/
 /logs/
+client_secret*.json
+google-client.json
+google-token.json
