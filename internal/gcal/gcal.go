@@ -10,6 +10,7 @@ import (
 )
 
 const DefaultBaseURL = "https://www.googleapis.com/calendar/v3"
+const BlockIDKey = "personalapi_block_id"
 
 type Client struct {
 	httpClient *http.Client
@@ -28,6 +29,8 @@ type Event struct {
 	Start      time.Time `json:"start"`
 	End        time.Time `json:"end"`
 	AllDay     bool      `json:"all_day"`
+	ETag       string    `json:"etag,omitempty"`
+	BlockID    string    `json:"block_id,omitempty"`
 }
 
 type APIError struct {
@@ -57,24 +60,56 @@ func (c *Client) ListCalendars(ctx context.Context) ([]Calendar, error) {
 	return pages.Items, nil
 }
 
+// apiEvent is one event exactly as Google sends it (the wire format).
+// ListEvents decodes into it, and so will CreateEvent and UpdateEvent (14b),
+// so it has a name now instead of living inside ListEvents.
+type apiEvent struct {
+	ID      string `json:"id"`
+	Summary string `json:"summary"`
+	Start   struct {
+		Date     string `json:"date"`
+		DateTime string `json:"dateTime"`
+	} `json:"start"`
+	End struct {
+		Date     string `json:"date"`
+		DateTime string `json:"dateTime"`
+	} `json:"end"`
+	ETag               string `json:"etag"`
+	ExtendedProperties struct {
+		Private map[string]string `json:"private"`
+	} `json:"extendedProperties"`
+}
+
+// toEvent turns Google's shape into ours. This is the body of your old
+// ListEvents loop, moved here unchanged so every method can reuse it.
+func (ae apiEvent) toEvent(calendarID string, loc *time.Location) (Event, error) {
+	start, allDay, err := parseEventTime(ae.Start.Date, ae.Start.DateTime, loc)
+	if err != nil {
+		return Event{}, fmt.Errorf("parse start time for event %s: %w", ae.ID, err)
+	}
+	end, _, err := parseEventTime(ae.End.Date, ae.End.DateTime, loc)
+	if err != nil {
+		return Event{}, fmt.Errorf("parse end time for event %s: %w", ae.ID, err)
+	}
+	return Event{
+		ID:         ae.ID,
+		CalendarID: calendarID,
+		Summary:    ae.Summary,
+		Start:      start,
+		End:        end,
+		AllDay:     allDay,
+		ETag:       ae.ETag,
+		BlockID:    ae.ExtendedProperties.Private[BlockIDKey],
+	}, nil
+}
+
 func (c *Client) ListEvents(ctx context.Context, calendarID string, from, to time.Time) ([]Event, error) {
 	results := []Event{}
 	pageToken := ""
 	for {
 		var events struct {
-			Items []struct {
-				ID      string `json:"id"`
-				Summary string `json:"summary"`
-				Start   struct {
-					Date     string `json:"date"`
-					DateTime string `json:"dateTime"`
-				} `json:"start"`
-				End struct {
-					Date     string `json:"date"`
-					DateTime string `json:"dateTime"`
-				} `json:"end"`
-			} `json:"items"`
-			NextPageToken string `json:"nextPageToken"`
+			Items         []apiEvent `json:"items"`
+			NextPageToken string     `json:"nextPageToken"`
 		}
 		q := url.Values{}
 		q.Set("timeMin", from.Format(time.RFC3339))
@@ -89,22 +124,11 @@ func (c *Client) ListEvents(ctx context.Context, calendarID string, from, to tim
 			return nil, err
 		}
 		for _, item := range events.Items {
-			start, allDay, err := parseEventTime(item.Start.Date, item.Start.DateTime, from.Location())
+			ev, err := item.toEvent(calendarID, from.Location())
 			if err != nil {
-				return nil, fmt.Errorf("parse start time for event %s: %w", item.ID, err)
+				return nil, err
 			}
-			end, _, err := parseEventTime(item.End.Date, item.End.DateTime, from.Location())
-			if err != nil {
-				return nil, fmt.Errorf("parse end time for event %s: %w", item.ID, err)
-			}
-			results = append(results, Event{
-				ID:         item.ID,
-				CalendarID: calendarID,
-				Summary:    item.Summary,
-				Start:      start,
-				End:        end,
-				AllDay:     allDay,
-			})
+			results = append(results, ev)
 		}
 		if events.NextPageToken == "" {
 			break
@@ -153,11 +177,11 @@ func (c *Client) get(ctx context.Context, path string, q url.Values, out any) er
 func parseEventTime(date, dateTime string, loc *time.Location) (time.Time, bool, error) {
 	if dateTime != "" {
 		t, err := time.Parse(time.RFC3339, dateTime)
-		return t, false, err
+		return t.In(loc), false, err
 	}
 	if date != "" {
 		t, err := time.ParseInLocation("2006-01-02", date, loc)
-		return t, true, err
+		return t.In(loc), true, err
 	}
 	return time.Time{}, false, fmt.Errorf("no date or dateTime")
 }
