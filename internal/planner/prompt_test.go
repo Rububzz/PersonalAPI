@@ -46,6 +46,11 @@ func TestEventLine(t *testing.T) {
 			"- Thu 2026-12-31 22:00 to Fri 2027-01-01 01:00 Party",
 		},
 		{
+			"timed, past midnight inside one month (only the day changes)",
+			gcal.Event{Summary: "Movie", Start: at(30, 23, 0), End: at(31, 1, 0)},
+			"- Wed 2026-12-30 23:00 to Thu 2026-12-31 01:00 Movie",
+		},
+		{
 			"timed, same day NUMBER but a month later still shows both days",
 			gcal.Event{Summary: "Internship", Start: at(30, 9, 0), End: time.Date(2027, time.January, 30, 10, 0, 0, 0, sgt)},
 			"- Wed 2026-12-30 09:00 to Sat 2027-01-30 10:00 Internship",
