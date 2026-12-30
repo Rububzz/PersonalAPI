@@ -5,11 +5,16 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"time"
+
+	"github.com/Rububzz/Personal-API/internal/gcal"
 )
 
 type app struct {
 	db     *sql.DB
 	logger *slog.Logger
+	cal    *gcal.Client
+	now    func() time.Time
 }
 
 type healthStatus struct {

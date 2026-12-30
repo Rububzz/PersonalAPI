@@ -11,6 +11,8 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+
+	"github.com/Rububzz/Personal-API/internal/gcal"
 )
 
 // //go:embed schema.sql
@@ -65,11 +67,16 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("GET /books/{id}/sessions", a.handleListSessions)
 	mux.HandleFunc("GET /books/{id}/progress", a.handleGetBookProgress)
 	mux.HandleFunc("PATCH /books/{id}", a.handlePatchBookProgress)
+	mux.HandleFunc("GET /calendar/week", a.handleCalendar)
 	return mux
 }
 
 func run(logger *slog.Logger) error {
 	c := loadConfig()
+	client, token, err := gcal.FilesFromEnv()
+	if err != nil {
+		return fmt.Errorf("load config: %w", err)
+	}
 
 	db, err := openDB(c.DBPath)
 	if err != nil {
@@ -82,6 +89,13 @@ func run(logger *slog.Logger) error {
 	a := &app{
 		db:     db,
 		logger: logger,
+		now:    time.Now,
+	}
+	httpClient, err := gcal.LoadHTTPClient(context.Background(), client, token)
+	if err != nil {
+		logger.Warn("google calendar not connected", "error", err)
+	} else {
+		a.cal = gcal.New(httpClient, gcal.DefaultBaseURL)
 	}
 
 	mux := a.routes()

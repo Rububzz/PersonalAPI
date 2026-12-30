@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/Rububzz/Personal-API/internal/gcal"
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
 )
@@ -21,22 +22,11 @@ import (
 type config struct{ ClientFile, TokenFile string }
 
 func loadConfig() (config, error) {
-	dir, err := os.UserConfigDir() // ~/Library/Application Support on macOS
+	clientFile, tokenFile, err := gcal.FilesFromEnv()
 	if err != nil {
 		return config{}, err
 	}
-	clientFile := os.Getenv("GOOGLE_CLIENT_FILE")
-	path := filepath.Join(dir, "personal-api")
-	if clientFile == "" {
-		path = filepath.Join(path, "google-client.json")
-	} else {
-		path = clientFile
-	}
-	tokenFile := os.Getenv("GOOGLE_TOKEN_FILE")
-	if tokenFile == "" {
-		tokenFile = filepath.Join(dir, "personal-api", "google-token.json")
-	}
-	return config{ClientFile: path, TokenFile: tokenFile}, nil
+	return config{ClientFile: clientFile, TokenFile: tokenFile}, nil
 }
 
 type authResult struct {
@@ -102,7 +92,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	conf, err := google.ConfigFromJSON(data, "https://www.googleapis.com/auth/calendar.events.readonly", "https://www.googleapis.com/auth/calendar.calendarlist.readonly", "https://www.googleapis.com/auth/calendar.app.created")
+	conf, err := google.ConfigFromJSON(data, gcal.Scopes...)
 	if err != nil {
 		return err
 	}
