@@ -1,0 +1,9 @@
+{
+  "day_start": "08:00",
+  "bedtime": "23:30",
+  "rest_gap_minutes": 15,
+  "min_block_minutes": 30,
+  "max_block_minutes": 120,
+  "max_workouts_per_day": 1,
+  "block_types": ["leetcode", "applications", "study", "project", "workout", "other"]
+}
